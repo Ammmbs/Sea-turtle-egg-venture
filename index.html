@@ -216,12 +216,40 @@ function draw(){
   ctx.ellipse(480,526,42,13,0,0,Math.PI*2);
   ctx.fill();
 
-  // Eggs
+  // Eggs - progressively faster wobbling as hatching approaches
+  const hatchProgress = phase === 'clean'
+    ? Math.max(0,Math.min(1,(phaseTime-10)/35))
+    : phase === 'hatch' ? 1 : 0;
+
   for(let i=0;i<5;i++){
+
+    // Wobbling gradually becomes faster and stronger
+    const wobbleSpeed=2+hatchProgress*10;
+    const wobbleStrength=0.015+hatchProgress*0.16;
+
+    const wobble=Math.sin(
+      elapsed*wobbleSpeed+i*1.7
+    )*wobbleStrength;
+
+    const bob=Math.abs(Math.sin(
+      elapsed*wobbleSpeed*1.4+i*1.7
+    ))*hatchProgress*2.5;
+
+    ctx.save();
+
+    ctx.translate(
+      455+i*12,
+      521+(i%2)*5-bob
+    );
+
+    ctx.rotate(wobble);
+
     ctx.fillStyle='#fff0cf';
     ctx.beginPath();
-    ctx.arc(455+i*12,521+(i%2)*5,7,0,Math.PI*2);
+    ctx.ellipse(0,0,7,8,0,0,Math.PI*2);
     ctx.fill();
+
+    ctx.restore();
   }
 
   // Rubbish
@@ -395,7 +423,7 @@ function update(dt){
 
     coastline=300+(465-300)*eased;
 
-    // Rubbish moves with the incoming water
+    // Rubbish travels with the incoming water
     if(progress<=.5){
       const travel=progress*2;
 
@@ -403,7 +431,7 @@ function update(dt){
         o.y=o.startY+(o.landingY-o.startY)*travel;
       }
     }else{
-      // Rubbish stays at its deposited position
+      // Rubbish stays where it is deposited
       for(const o of trash){
         o.y=o.landingY;
       }
@@ -430,12 +458,12 @@ function update(dt){
     }
   }
 
-  // Keep the shallow shoreline during cleanup and hatching
+  // Keep shallow shoreline during cleanup and hatching
   else if(phase==='clean'||phase==='hatch'){
     coastline=110;
   }
 
-  // Eggs hatch
+  // Eggs hatch after the 45-second cleanup period
   if(phase==='clean'&&phaseTime>45){
 
     phase='hatch';
