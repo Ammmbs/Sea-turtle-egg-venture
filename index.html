@@ -1,68 +1,683 @@
+
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Sea Turtle Egg Venture</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title></title>
+
 <style>
-:root{--ink:#24475a;--sand:#f3d59b;--blue:#5aaec2;--deep:#247d9b;--cream:#fff5dc}
-*{box-sizing:border-box}body{margin:0;background:#d9edf0;color:var(--ink);font-family:Trebuchet MS,Arial,sans-serif;display:grid;place-items:center;min-height:100vh;padding:14px}
-.game-wrap{width:min(100%,1050px);background:#fff9e9;border:4px solid #fff;border-radius:18px;box-shadow:0 8px 0 #a9d0d3,0 14px 30px #477d8840;padding:10px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 8px 10px;flex-wrap:wrap}.brand{font-weight:900;letter-spacing:.06em;font-size:clamp(17px,3vw,24px);color:#27677a}.stats{display:flex;gap:14px;font-size:14px;font-weight:bold}.stats span{background:#e5f2e8;border-radius:20px;padding:7px 12px}
-.stage{position:relative;overflow:hidden;border-radius:12px;background:#efd39a;line-height:0}canvas{display:block;width:100%;height:auto;touch-action:none}.bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 8px 2px;font-size:12px;color:#66818a}.bottom button{border:0;border-radius:20px;padding:8px 14px;background:#327f91;color:white;font-weight:bold;cursor:pointer}
-@media(max-width:560px){body{padding:5px}.game-wrap{padding:6px;border-width:3px}.stats{gap:5px}.stats span{padding:6px 8px;font-size:11px}.bottom{font-size:10px}}
-</style></head><body>
-<div class="game-wrap"><div class="top"><div class="brand">🐢 SEA TURTLE EGG VENTURE</div><div class="stats"><span>♻ CLEANED <b id="cleaned">0</b></span><span>🥚 HATCHING IN <b id="timer">45</b>s</span></div></div><div class="stage"><canvas id="game" width="960" height="600" aria-label="Beach cleanup game"></canvas></div><div class="bottom"><span>Player view: click or tap each piece of rubbish to remove it.</span><button id="restart">Restart</button></div></div>
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  background: #efd39a;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}
+
+.game-wrap {
+  width: min(100vw, 1050px);
+  overflow: hidden;
+  background: #efd39a;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  line-height: 0;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game-wrap">
+  <div class="stage">
+    <canvas id="game" width="960" height="600"></canvas>
+  </div>
+</div>
+
 <script>
-(()=>{
-const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),cleanedEl=document.getElementById('cleaned'),timerEl=document.getElementById('timer');
-const W=960,H=600,shore=190,trash=[],particles=[],turtles=[];
-let phase='wave',phaseTime=0,elapsed=0,cleaned=0,last=0,gameOver=false;
-const types=['bottle','bag','line','flop','wrapper'];
-function rand(a,b){return a+Math.random()*(b-a)}
-function addTrash(){let type=types[Math.floor(Math.random()*types.length)];trash.push({type,x:rand(80,880),y:rand(255,485),r:type==='line'?22:17,rot:rand(-.5,.5),bob:rand(0,6),alive:true})}
-function reset(){trash.length=0;particles.length=0;turtles.length=0;cleaned=0;elapsed=0;phase='wave';phaseTime=0;gameOver=false;target=null;cleanedEl.textContent='0';timerEl.textContent='45';for(let i=0;i<15;i++)addTrash()}
-function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
-function draw(){ctx.clearRect(0,0,W,H);
-// sky and distant horizon
-let sky=ctx.createLinearGradient(0,0,0,shore);sky.addColorStop(0,'#9bd6df');sky.addColorStop(1,'#d4edf0');ctx.fillStyle=sky;ctx.fillRect(0,0,W,shore);
-// sun and distant clouds
-ctx.fillStyle='#fff1b6';ctx.beginPath();ctx.arc(820,75,34,0,Math.PI*2);ctx.fill();
-ctx.fillStyle='#fff9e8';for(let [x,y,s] of [[150,70,1],[390,105,.7],[650,48,.55]]){ctx.beginPath();ctx.arc(x,y,18*s,0,Math.PI*2);ctx.arc(x+20*s,y-7*s,23*s,0,Math.PI*2);ctx.arc(x+43*s,y,16*s,0,Math.PI*2);ctx.fill()}
-// ocean
-let sea=ctx.createLinearGradient(0,shore,0,shore+125);sea.addColorStop(0,'#58b7c8');sea.addColorStop(1,'#2685a5');ctx.fillStyle=sea;ctx.fillRect(0,shore,W,130);
-for(let i=0;i<7;i++){ctx.strokeStyle=`rgba(235,255,248,${.35-i*.025})`;ctx.lineWidth=3;ctx.beginPath();let yy=shore+15+i*17;ctx.moveTo(0,yy);for(let x=0;x<=W;x+=20)ctx.lineTo(x,yy+Math.sin(x*.018+i+elapsed*.001)*4);ctx.stroke()}
-// sand
-let sand=ctx.createLinearGradient(0,shore+100,0,H);sand.addColorStop(0,'#f5dfa9');sand.addColorStop(1,'#e9c583');ctx.fillStyle=sand;ctx.fillRect(0,shore+100,W,H);
-// foamy shoreline
-ctx.fillStyle='#f8fff0';ctx.beginPath();ctx.moveTo(0,shore+112);for(let x=0;x<=W;x+=16)ctx.lineTo(x,shore+108+Math.sin(x*.025+elapsed*.001)*5);ctx.lineTo(W,shore+128);ctx.lineTo(0,shore+128);ctx.fill();
-// beach texture
-for(let i=0;i<95;i++){let x=(i*137)%W,y=shore+145+(i*71)%270;ctx.fillStyle=i%2?'#d7b47755':'#fff0c055';ctx.beginPath();ctx.ellipse(x,y,randStatic(i,4,10),2,0,0,Math.PI*2);ctx.fill()}
-// nest
-ctx.fillStyle='#c49b63';ctx.beginPath();ctx.ellipse(480,530,62,25,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#8c704c';ctx.beginPath();ctx.ellipse(480,526,42,13,0,0,Math.PI*2);ctx.fill();for(let i=0;i<5;i++){ctx.fillStyle='#fff0cf';ctx.beginPath();ctx.arc(455+i*12,521+(i%2)*5,7,0,Math.PI*2);ctx.fill()}
-// wave surge at opening
-if(phase==='wave'){let p=Math.min(1,phaseTime/3.6),front=shore+125+Math.sin(p*Math.PI)*160;ctx.fillStyle='rgba(57,170,193,.75)';ctx.beginPath();ctx.moveTo(0,shore);ctx.lineTo(W,shore);ctx.lineTo(W,front+Math.sin(phaseTime*5)*5);for(let x=W;x>=0;x-=18)ctx.lineTo(x,front+Math.sin(x*.025+phaseTime*5)*8);ctx.closePath();ctx.fill();ctx.strokeStyle='#f5fff2';ctx.lineWidth=7;ctx.beginPath();for(let x=0;x<=W;x+=12){let y=front+Math.sin(x*.025+phaseTime*5)*8; x===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke();}
-// rubbish
-for(const o of trash){if(!o.alive)continue;ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.rot);drawTrash(o);ctx.restore()}
-// particles
-for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/35);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
-// intro overlay
-if(phase==='wave'||phase==='ready'){ctx.fillStyle='rgba(255,250,226,.9)';rounded(290,18,380,43,20,'rgba(255,250,226,.92)');ctx.fillStyle='#286579';ctx.font='bold 18px Trebuchet MS';ctx.textAlign='center';ctx.fillText(phase==='wave'?'A wave is washing rubbish ashore…':'The beach is yours to clean!',480,46)}
-if(phase==='hatch'){ctx.fillStyle='rgba(255,250,226,.88)';rounded(345,18,270,42,18,'rgba(255,250,226,.9)');ctx.fillStyle='#286579';ctx.font='bold 17px Trebuchet MS';ctx.textAlign='center';ctx.fillText('The eggs are hatching!',480,46)}
-if(gameOver){ctx.fillStyle='rgba(255,250,226,.92)';rounded(260,205,440,160,22,'rgba(255,250,226,.95)');ctx.fillStyle='#286579';ctx.textAlign='center';ctx.font='bold 28px Trebuchet MS';ctx.fillText('The hatchlings are here!',480,255);ctx.font='18px Trebuchet MS';ctx.fillText(`You cleaned ${cleaned} pieces of rubbish`,480,295);ctx.fillText('Press Restart to play again',480,330)}
+(() => {
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const W = 960;
+const H = 600;
+const shore = 190;
+
+const trash = [];
+const particles = [];
+const turtles = [];
+
+let phase = 'wave';
+let phaseTime = 0;
+let elapsed = 0;
+let cleaned = 0;
+let last = 0;
+let gameOver = false;
+
+const types = [
+  'bottle',
+  'bag',
+  'line',
+  'flop',
+  'wrapper'
+];
+
+function rand(a, b) {
+  return a + Math.random() * (b - a);
 }
-function randStatic(i,a,b){return a+((i*37)%100)/100*(b-a)}
-function drawTrash(o){ctx.lineCap='round';switch(o.type){case'bottle':rounded(-7,-17,14,34,4,'#4b9b9a');rounded(-3,-21,6,5,1,'#367c7e');ctx.fillStyle='#b8e1cf';ctx.fillRect(-4,-8,8,4);break;case'bag':ctx.fillStyle='#f4f0df';ctx.beginPath();ctx.moveTo(-13,-10);ctx.quadraticCurveTo(-17,7,-7,14);ctx.lineTo(10,12);ctx.quadraticCurveTo(18,-3,10,-12);ctx.lineTo(3,-8);ctx.lineTo(-3,-15);ctx.closePath();ctx.fill();ctx.strokeStyle='#d2cbb9';ctx.lineWidth=2;ctx.stroke();break;case'line':ctx.strokeStyle='#d9e8db';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-20,-8);ctx.bezierCurveTo(-5,-22,7,18,20,-10);ctx.stroke();break;case'flop':rounded(-9,-19,18,38,8,'#e77e78');ctx.strokeStyle='#fff0d9';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(0,0);ctx.lineTo(-6,8);ctx.moveTo(0,0);ctx.lineTo(6,8);ctx.stroke();break;case'wrapper':ctx.fillStyle='#e8a84f';ctx.beginPath();ctx.moveTo(-17,-8);ctx.lineTo(-9,-13);ctx.lineTo(9,-13);ctx.lineTo(17,-8);ctx.lineTo(17,8);ctx.lineTo(9,13);ctx.lineTo(-9,13);ctx.lineTo(-17,8);ctx.fill();ctx.fillStyle='#fff0c5';ctx.fillRect(-7,-3,14,6);break}}
-function update(dt){if(gameOver)return;phaseTime+=dt;elapsed+=dt;
-if(phase==='wave'&&phaseTime>3.6){phase='ready';phaseTime=0;trash.forEach(o=>{o.y=rand(275,490)})}else if(phase==='ready'&&phaseTime>1.5){phase='clean';phaseTime=0}
-if(phase==='clean'){if(phaseTime>45){phase='hatch';phaseTime=0;for(let i=0;i<7;i++)turtles.push({x:480+rand(-24,24),y:530+rand(-7,7),speed:rand(1.1,1.8),alive:true,daze:0})}}
-if(phase==='hatch'){for(const t of turtles){if(!t.alive)continue;let hit=trash.find(o=>o.alive&&Math.hypot(t.x-o.x,t.y-o.y)<22);if(hit){t.daze=1.2}else if(t.daze>0)t.daze-=dt;else{t.y-=t.speed*dt*60;t.x+=Math.sin(elapsed*.006+t.y*.03)*.6}if(t.y<shore+110)t.alive=false}}
-for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.life-=dt*60}for(let i=particles.length-1;i>=0;i--)if(particles[i].life<=0)particles.splice(i,1);
-if(phase==='clean')timerEl.textContent=Math.max(0,Math.ceil(45-phaseTime));else if(phase==='hatch')timerEl.textContent='0';
+
+function randStatic(i, a, b) {
+  return a + ((i * 37) % 100) / 100 * (b - a);
 }
-function loop(ts){let dt=Math.min(.04,(ts-last)/1000||0);last=ts;update(dt);draw();requestAnimationFrame(loop)}
-function canvasPoint(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}}
-canvas.addEventListener('pointerdown',e=>{if(phase!=='clean'||gameOver)return;const p=canvasPoint(e);const hit=trash.find(o=>o.alive&&Math.hypot(p.x-o.x,p.y-o.y)<(o.type==='line'?34:29));if(hit){hit.alive=false;cleaned++;cleanedEl.textContent=cleaned;for(let i=0;i<12;i++)particles.push({x:hit.x,y:hit.y,vx:rand(-2.4,2.4),vy:rand(-3.2,1),r:rand(2,4),life:35,color:'#fff0b0'})}});
-canvas.addEventListener('pointermove',e=>{if(phase!=='clean'){canvas.style.cursor='default';return}const p=canvasPoint(e);canvas.style.cursor=trash.some(o=>o.alive&&Math.hypot(p.x-o.x,p.y-o.y)<(o.type==='line'?34:29))?'pointer':'default'});
-document.getElementById('restart').addEventListener('click',reset);reset();requestAnimationFrame(loop);
+
+// Create rubbish with an ocean starting position
+// and a beach landing position.
+function addTrash() {
+
+  const type = types[Math.floor(Math.random() * types.length)];
+
+  const startY = rand(205, 285);
+  const landingY = rand(330, 475);
+
+  trash.push({
+    type,
+    x: rand(80, 880),
+    y: startY,
+    startY,
+    landingY,
+    r: type === 'line' ? 22 : 17,
+    rot: rand(-0.5, 0.5),
+    bob: rand(0, 6),
+    alive: true
+  });
+}
+
+function reset() {
+
+  trash.length = 0;
+  particles.length = 0;
+  turtles.length = 0;
+
+  cleaned = 0;
+  elapsed = 0;
+  phase = 'wave';
+  phaseTime = 0;
+  gameOver = false;
+
+  for (let i = 0; i < 15; i++) {
+    addTrash();
+  }
+}
+
+function rounded(x, y, w, h, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+// Draw the beach scene
+function draw() {
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Ocean
+  const sea = ctx.createLinearGradient(0, 0, 0, shore + 145);
+
+  sea.addColorStop(0, '#63bfd0');
+  sea.addColorStop(1, '#247e9f');
+
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, 0, W, shore + 145);
+
+  // Ocean surface details
+  for (let i = 0; i < 9; i++) {
+
+    ctx.strokeStyle = `rgba(235,255,248,${0.25 - i * 0.015})`;
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+
+    const yy = 20 + i * 19;
+
+    ctx.moveTo(0, yy);
+
+    for (let x = 0; x <= W; x += 20) {
+      ctx.lineTo(
+        x,
+        yy + Math.sin(x * 0.018 + i + elapsed * 0.001) * 4
+      );
+    }
+
+    ctx.stroke();
+  }
+
+  // Sand
+  const sand = ctx.createLinearGradient(0, shore + 100, 0, H);
+
+  sand.addColorStop(0, '#f5dfa9');
+  sand.addColorStop(1, '#e9c583');
+
+  ctx.fillStyle = sand;
+  ctx.fillRect(0, shore + 100, W, H);
+
+  // Shoreline foam
+  ctx.fillStyle = '#f8fff0';
+  ctx.beginPath();
+
+  ctx.moveTo(0, shore + 112);
+
+  for (let x = 0; x <= W; x += 16) {
+    ctx.lineTo(
+      x,
+      shore + 108 + Math.sin(x * 0.025 + elapsed * 0.001) * 5
+    );
+  }
+
+  ctx.lineTo(W, shore + 128);
+  ctx.lineTo(0, shore + 128);
+  ctx.fill();
+
+  // Beach texture
+  for (let i = 0; i < 95; i++) {
+
+    const x = (i * 137) % W;
+    const y = shore + 145 + (i * 71) % 270;
+
+    ctx.fillStyle = i % 2
+      ? '#d7b47755'
+      : '#fff0c055';
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+      x,
+      y,
+      randStatic(i, 4, 10),
+      2,
+      0,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fill();
+  }
+
+  // Turtle nest
+  ctx.fillStyle = '#c49b63';
+  ctx.beginPath();
+  ctx.ellipse(480, 530, 62, 25, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#8c704c';
+  ctx.beginPath();
+  ctx.ellipse(480, 526, 42, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eggs
+  for (let i = 0; i < 5; i++) {
+
+    ctx.fillStyle = '#fff0cf';
+    ctx.beginPath();
+
+    ctx.arc(
+      455 + i * 12,
+      521 + (i % 2) * 5,
+      7,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fill();
+  }
+
+  // Incoming and retreating wave
+  if (phase === 'wave') {
+
+    const progress = Math.min(1, phaseTime / 3.6);
+    const front = shore + 125 + Math.sin(progress * Math.PI) * 160;
+
+    ctx.fillStyle = 'rgba(57,170,193,.78)';
+    ctx.beginPath();
+
+    ctx.moveTo(0, shore);
+    ctx.lineTo(W, shore);
+
+    ctx.lineTo(W, front + Math.sin(phaseTime * 5) * 5);
+
+    for (let x = W; x >= 0; x -= 18) {
+      ctx.lineTo(
+        x,
+        front + Math.sin(x * 0.025 + phaseTime * 5) * 8
+      );
+    }
+
+    ctx.closePath();
+    ctx.fill();
+
+    // Foam along the wave edge
+    ctx.strokeStyle = '#f5fff2';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+
+    for (let x = 0; x <= W; x += 12) {
+
+      const y = front + Math.sin(x * 0.025 + phaseTime * 5) * 8;
+
+      if (x === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+
+    ctx.stroke();
+  }
+
+  // Rubbish
+  for (const o of trash) {
+
+    if (!o.alive) continue;
+
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.rotate(o.rot);
+
+    drawTrash(o);
+
+    ctx.restore();
+  }
+
+  // Hatchlings
+  for (const t of turtles) {
+    if (!t.alive) continue;
+    drawTurtle(t);
+  }
+
+  // Removal particles
+  for (const p of particles) {
+
+    ctx.globalAlpha = Math.max(0, p.life / 35);
+    ctx.fillStyle = p.color;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Rubbish illustrations
+function drawTrash(o) {
+
+  ctx.lineCap = 'round';
+
+  switch (o.type) {
+
+    case 'bottle':
+
+      rounded(-7, -17, 14, 34, 4, '#4b9b9a');
+      rounded(-3, -21, 6, 5, 1, '#367c7e');
+
+      ctx.fillStyle = '#b8e1cf';
+      ctx.fillRect(-4, -8, 8, 4);
+
+      break;
+
+    case 'bag':
+
+      ctx.fillStyle = '#f4f0df';
+      ctx.beginPath();
+
+      ctx.moveTo(-13, -10);
+      ctx.quadraticCurveTo(-17, 7, -7, 14);
+      ctx.lineTo(10, 12);
+      ctx.quadraticCurveTo(18, -3, 10, -12);
+      ctx.lineTo(3, -8);
+      ctx.lineTo(-3, -15);
+      ctx.closePath();
+
+      ctx.fill();
+
+      ctx.strokeStyle = '#d2cbb9';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      break;
+
+    case 'line':
+
+      ctx.strokeStyle = '#d9e8db';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+
+      ctx.moveTo(-20, -8);
+      ctx.bezierCurveTo(-5, -22, 7, 18, 20, -10);
+
+      ctx.stroke();
+
+      break;
+
+    case 'flop':
+
+      rounded(-9, -19, 18, 38, 8, '#e77e78');
+
+      ctx.strokeStyle = '#fff0d9';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+
+      ctx.moveTo(0, -13);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-6, 8);
+
+      ctx.moveTo(0, 0);
+      ctx.lineTo(6, 8);
+
+      ctx.stroke();
+
+      break;
+
+    case 'wrapper':
+
+      ctx.fillStyle = '#e8a84f';
+      ctx.beginPath();
+
+      ctx.moveTo(-17, -8);
+      ctx.lineTo(-9, -13);
+      ctx.lineTo(9, -13);
+      ctx.lineTo(17, -8);
+      ctx.lineTo(17, 8);
+      ctx.lineTo(9, 13);
+      ctx.lineTo(-9, 13);
+      ctx.lineTo(-17, 8);
+
+      ctx.fill();
+
+      ctx.fillStyle = '#fff0c5';
+      ctx.fillRect(-7, -3, 14, 6);
+
+      break;
+  }
+}
+
+// Draw a small hatchling from above
+function drawTurtle(t) {
+
+  const wobble = Math.sin(elapsed * 0.012 + t.x) * 2;
+
+  ctx.save();
+  ctx.translate(t.x, t.y);
+  ctx.rotate(wobble * 0.025);
+
+  // Flippers
+  ctx.fillStyle = '#648f58';
+
+  ctx.beginPath();
+  ctx.ellipse(-11, -8, 9, 5, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.ellipse(11, -8, 9, 5, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.ellipse(-10, 9, 8, 4, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.ellipse(10, 9, 8, 4, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Shell
+  ctx.fillStyle = '#568b54';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 10, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#a8c47a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Shell pattern
+  ctx.strokeStyle = '#a8c47a';
+  ctx.beginPath();
+  ctx.moveTo(-6, -3);
+  ctx.lineTo(6, -3);
+  ctx.moveTo(-5, 4);
+  ctx.lineTo(5, 4);
+  ctx.stroke();
+
+  // Head
+  ctx.fillStyle = '#78a964';
+  ctx.beginPath();
+  ctx.ellipse(0, -15, 6, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  ctx.fillStyle = '#263f34';
+  ctx.beginPath();
+  ctx.arc(-2.5, -16, 1, 0, Math.PI * 2);
+  ctx.arc(2.5, -16, 1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// Update game
+function update(dt) {
+
+  if (gameOver) return;
+
+  phaseTime += dt;
+  elapsed += dt;
+
+  // Wave carries rubbish onto the beach
+  if (phase === 'wave') {
+
+    const progress = Math.min(1, phaseTime / 3.6);
+
+    if (progress <= 0.5) {
+
+      // Rubbish moves with the incoming water
+      const travel = progress * 2;
+
+      for (const o of trash) {
+
+        o.y = o.startY + (o.landingY - o.startY) * travel;
+      }
+
+    } else {
+
+      // Rubbish remains where the wave deposits it
+      for (const o of trash) {
+        o.y = o.landingY;
+      }
+    }
+
+    if (phaseTime > 3.6) {
+      phase = 'ready';
+      phaseTime = 0;
+    }
+  }
+
+  // Short pause after the wave retreats
+  else if (phase === 'ready' && phaseTime > 1.5) {
+
+    phase = 'clean';
+    phaseTime = 0;
+  }
+
+  // Eggs hatch
+  if (phase === 'clean' && phaseTime > 45) {
+
+    phase = 'hatch';
+    phaseTime = 0;
+
+    for (let i = 0; i < 7; i++) {
+
+      turtles.push({
+        x: 480 + rand(-24, 24),
+        y: 530 + rand(-7, 7),
+        speed: rand(1.1, 1.8),
+        alive: true,
+        daze: 0
+      });
+    }
+  }
+
+  // Hatchlings crawl towards the ocean
+  if (phase === 'hatch') {
+
+    for (const t of turtles) {
+
+      if (!t.alive) continue;
+
+      const hit = trash.find(o =>
+        o.alive && Math.hypot(t.x - o.x, t.y - o.y) < 22
+      );
+
+      if (hit) {
+
+        t.daze = 1.2;
+
+      } else if (t.daze > 0) {
+
+        t.daze -= dt;
+
+      } else {
+
+        t.y -= t.speed * dt * 60;
+        t.x += Math.sin(elapsed * 0.006 + t.y * 0.03) * 0.6;
+      }
+
+      if (t.y < shore + 110) {
+        t.alive = false;
+      }
+    }
+
+    if (turtles.every(t => !t.alive)) {
+      gameOver = true;
+    }
+  }
+
+  // Removal particles
+  for (const p of particles) {
+
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life -= dt * 60;
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+
+    if (particles[i].life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
+}
+
+// Animation loop
+function loop(ts) {
+
+  const dt = Math.min(0.04, (ts - last) / 1000 || 0);
+
+  last = ts;
+
+  update(dt);
+  draw();
+
+  requestAnimationFrame(loop);
+}
+
+// Convert pointer position to canvas position
+function canvasPoint(e) {
+
+  const r = canvas.getBoundingClientRect();
+
+  return {
+    x: (e.clientX - r.left) / r.width * W,
+    y: (e.clientY - r.top) / r.height * H
+  };
+}
+
+// Click or tap rubbish to remove it
+canvas.addEventListener('pointerdown', e => {
+
+  if (phase !== 'clean' || gameOver) return;
+
+  const p = canvasPoint(e);
+
+  const hit = trash.find(o =>
+    o.alive &&
+    Math.hypot(p.x - o.x, p.y - o.y) <
+    (o.type === 'line' ? 34 : 29)
+  );
+
+  if (hit) {
+
+    hit.alive = false;
+    cleaned++;
+
+    for (let i = 0; i < 12; i++) {
+
+      particles.push({
+        x: hit.x,
+        y: hit.y,
+        vx: rand(-2.4, 2.4),
+        vy: rand(-3.2, 1),
+        r: rand(2, 4),
+        life: 35,
+        color: '#fff0b0'
+      });
+    }
+  }
+});
+
+// Cursor feedback
+canvas.addEventListener('pointermove', e => {
+
+  if (phase !== 'clean') {
+    canvas.style.cursor = 'default';
+    return;
+  }
+
+  const p = canvasPoint(e);
+
+  canvas.style.cursor = trash.some(o =>
+    o.alive &&
+    Math.hypot(p.x - o.x, p.y - o.y) <
+    (o.type === 'line' ? 34 : 29)
+  ) ? 'pointer' : 'default';
+});
+
+reset();
+requestAnimationFrame(loop);
+
 })();
-</script></body></html>
+</script>
+
+</body>
+</html>
