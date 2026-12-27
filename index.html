@@ -28,19 +28,19 @@ const W=960,H=600;
 const trash=[],particles=[],turtles=[];
 // name, longest side on screen (px)
 const KINDS=[['flop',74],['bottle1',84],['bottle2',86],['bottle3',80],['bag',70],['line',120],['paper',54],['peel',58],['cup',56],['sponge',66],['cloth',92],['pills',44],['tube',64],['bottle2',72],['bag',58]];
-let nests=[],mum,movers=[],started=[],finaleAt=null,doneAt=null,note=0;
+let nests=[],mum,movers=[],started=[],finaleAt=null,doneAt=null,note=0,slide=0,card=[];
 let coastline=300,phase='lay',phaseTime=0,elapsed=0,cleaned=0,last=0,gameOver=false;
 const rand=(a,b)=>a+Math.random()*(b-a);
 
 function reset(){
   trash.length=particles.length=turtles.length=0;
   cleaned=elapsed=phaseTime=0;phase='lay';coastline=300;gameOver=false;
-  const ax=rand(400,820);
+  const ax=rand(400,660); // keeps both nests clear of the clipboard
   nests=[ax,ax-150].map(x=>({x,y:rand(525,548),n:0}));
   mum={x:1100,y:505,i:0,t:0,moving:true};
-  // three random eggs out of the ten will jiggle and crack
-  movers=[...Array(10).keys()].sort(()=>Math.random()-.5).slice(0,3);
-  started=[];finaleAt=doneAt=null;note=0;
+  // half of the ten eggs, picked at random, crack while the beach is being cleared
+  movers=[...Array(10).keys()].sort(()=>Math.random()-.5).slice(0,5);
+  started=[];finaleAt=doneAt=null;note=slide=0;
   for(const [name,size] of KINDS){
     const im=IMG[name],s=size/Math.max(im.width,im.height);
     const wet=[0,1,3,4].includes(trash.length); // these four are left floating
@@ -73,8 +73,20 @@ function draw(){
   for(const nest of nests){
   if(!nest.n)continue;
   ctx.globalAlpha=1-wash;
-  ctx.fillStyle='#b98f5855';
-  ctx.beginPath();ctx.ellipse(nest.x,nest.y,62,24,0,0,Math.PI*2);ctx.fill();
+  // a hole dug in the sand: heaped rim, then the shaded pit the eggs sit in
+  const oval=(cx,cy,rx,ry,fill)=>{ctx.fillStyle=fill;ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);ctx.fill();};
+  // loose heaped sand with no hard edge, then clumps thrown up around the pit
+  const heap=ctx.createRadialGradient(0,0,35,0,0,76);
+  heap.addColorStop(0,'#d9b274');heap.addColorStop(1,'#d9b27400');
+  ctx.save();ctx.translate(nest.x,nest.y);ctx.scale(1,.48);
+  ctx.fillStyle=heap;ctx.beginPath();ctx.arc(0,0,76,0,Math.PI*2);ctx.fill();ctx.restore();
+  for(let j=0;j<44;j++){
+    const a=j*2.4,d=1+(j*37%17)/55;
+    oval(nest.x+Math.cos(a)*54*d,nest.y+Math.sin(a)*25*d,3+j%4,2+j%3,['#e8cc93','#cfa76a','#f6e3b8'][j%3]);
+  }
+  const pit=ctx.createLinearGradient(0,nest.y-26,0,nest.y+22);
+  pit.addColorStop(0,'#6e4c29');pit.addColorStop(1,'#bd9560');
+  oval(nest.x,nest.y-1,53,24,pit);
   [[-24,-14],[2,-18],[27,-12],[-11,2],[15,4]].slice(0,nest.n).forEach(([dx,dy],i)=>{
     const x=nest.x+dx+Math.sin(wash*6+i*2)*30*wash,y=nest.y+dy-wash*(180+i*14);
     // seconds since this egg's turn began: each mover jiggles for 1.5s, then cracks
@@ -102,12 +114,21 @@ function draw(){
       ctx.setLineDash([]);
     }
   });
+  // the front edge of the hole overlaps the bottoms of the eggs
+  ctx.fillStyle='#ebcd98';ctx.beginPath();
+  ctx.ellipse(nest.x,nest.y-1,54,25,0,0,Math.PI);
+  ctx.ellipse(nest.x,nest.y-1,54,13,0,Math.PI,0,true);
+  ctx.fill();
+  for(let j=0;j<16;j++){
+    const a=.15+j*.19;
+    oval(nest.x+Math.cos(a)*50,nest.y-1+Math.sin(a)*(18+j*7%6),4+j%4,2.5+j%3,j%2?'#e8cc93':'#d9b67a');
+  }
   }
   ctx.globalAlpha=1;
   if(phase==='lay')sprite('mum',mum.x,mum.y,210,210*IMG.mum.height/IMG.mum.width,mum.moving?Math.sin(elapsed*9)*.045:0);
 
   ctx.shadowColor='#6b4a2055';ctx.shadowBlur=6;ctx.shadowOffsetY=4;
-  for(const o of trash)if(o.alive&&phase!=='lay')sprite(o.name,o.x,o.y+(o.wet&&phase!=='wave'?Math.sin(elapsed*2+o.x)*3:0),o.w,o.h,o.rot);
+  for(const o of trash)if(o.alive&&phase!=='lay'&&phase!=='gather')sprite(o.name,o.x,o.y+(o.wet&&phase!=='wave'?Math.sin(elapsed*2+o.x)*3:0),o.w,o.h,o.rot);
   for(const t of turtles)if(t.alive&&!(t.delay>0)){
     const im=IMG['baby'+t.kind],s=42/im.height;
     sprite('baby'+t.kind,t.x,t.y,im.width*s,42,t.daze>0||t.wait>0?0:Math.atan2(t.vx,t.speed)+Math.sin(elapsed*12+t.kind)*.14);
@@ -124,23 +145,28 @@ function draw(){
     }else{ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
   }
   ctx.globalAlpha=1;
-  const stuck=phase==='hatch'&&turtles.some(t=>t.alive&&t.daze>0);
-  if(note>0||stuck){
-    const text=note>0?'Never touch hatchlings. Let them crawl on their own.':'A hatchling is blocked! Tap the rubbish, not the turtle.';
-    ctx.font='bold 26px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-    const w=ctx.measureText(text).width+36;
-    ctx.fillStyle='#fff9e9ee';ctx.beginPath();ctx.roundRect((W-w)/2,8,w,44,12);ctx.fill();
-    ctx.fillStyle='#24475a';ctx.fillText(text,W/2,31);
+  // instructions on a tilted clipboard that slides up from the bottom right corner
+  if(slide>0){
+    ctx.save();ctx.translate(W-104,H+115-205*slide);ctx.rotate(-.12);ctx.translate(-86,-100);
+    ctx.fillStyle='#a8743f';ctx.beginPath();ctx.roundRect(0,0,172,200,12);ctx.fill();
+    ctx.fillStyle='#fffdf4';ctx.fillRect(10,20,152,170);
+    ctx.fillStyle='#8d979c';ctx.beginPath();ctx.roundRect(52,-8,68,30,7);ctx.fill();
+    ctx.fillStyle='#24475a';ctx.font='bold 19px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    card.forEach((line,i)=>ctx.fillText(line,86,58+i*30));
+    ctx.restore();
   }
 }
 
 function update(dt){
   if(gameOver)return;
   phaseTime+=dt;elapsed+=dt;note-=dt;
+  const msg=note>0||(phase==='clean'||phase==='hatch')&&turtles.some(t=>t.alive&&t.daze>0)?['Remove the','rubbish,','don’t touch','the turtle']:null;
+  if(msg)card=msg;
+  slide=Math.max(0,Math.min(1,slide+(msg?3:-3)*dt));
   const ease=t=>t*t*(3-2*t);
   if(phase==='lay'){
-    // opening: the tide goes right out, off the top of the screen
-    coastline=300-340*ease(Math.min(1,elapsed/3));
+    // while she lays, a little of the tide stays at the top of the screen
+    coastline=300-230*ease(Math.min(1,elapsed/2));
     // crawl right to left, stopping to lay each pile just behind her
     const nest=nests[mum.i],target=nest?nest.x-92:-130;
     // line her up so each pile appears right by her back flipper
@@ -150,7 +176,11 @@ function update(dt){
     else if(nest){
       mum.t+=dt;nest.n=Math.min(5,Math.floor(mum.t/.4));
       if(mum.t>2.4)mum.i++;
-    }else{phase='wave';phaseTime=0;}
+    }else{phase='gather';phaseTime=0;}
+  }else if(phase==='gather'){
+    // the tide goes right out to collect the rubbish
+    coastline=70-110*ease(Math.min(1,phaseTime/1.5));
+    if(phaseTime>2){phase='wave';phaseTime=0;}
   }else if(phase==='wave'){
     const p=Math.min(1,phaseTime/3.6);
     coastline=-40+505*ease(p);
@@ -169,17 +199,18 @@ function update(dt){
   }else coastline=110;
 
   if(phase==='clean'){
-    // eggs react at the 1st, 5th and 9th piece removed
-    [1,5,9].forEach((n,k)=>{if(cleaned>=n&&started[k]===undefined)started[k]=elapsed;});
+    // five eggs crack by the 7th piece, when the first hatchling comes out
+    [1,2,3,5,6].forEach((n,k)=>{if(cleaned>=n&&started[k]===undefined)started[k]=elapsed;});
+    if(cleaned>=7&&!turtles.length){const n=nests[0];turtles.push({x:n.x,y:n.y-6,vx:rand(-.6,.6),speed:rand(.8,1.1),alive:true,daze:0,wait:2,dive:55,kind:0});}
     if(trash.length-cleaned<=5&&finaleAt===null)finaleAt=elapsed;
     if(cleaned===trash.length&&doneAt===null)doneAt=elapsed;
   }
   // hatching starts with five pieces still on the beach: clear them before the turtles get there
   if(phase==='clean'&&finaleAt!==null&&elapsed-finaleAt>1.5){
     phase='hatch';phaseTime=0;
-    for(let i=0;i<10;i++){const n=nests[i%2];turtles.push({x:n.x+rand(-30,30),y:n.y+rand(-10,10),vx:(Math.floor(i/2)-2)*.35+rand(-.12,.12),speed:rand(.9,1.9),alive:true,daze:0,wait:rand(.8,1.2),delay:i*.8,dive:rand(45,85),kind:i%5});}
+    for(let i=turtles.length;i<10;i++){const n=nests[i%2];turtles.push({x:n.x+rand(-30,30),y:n.y+rand(-10,10),vx:(Math.floor(i/2)-2)*.35+rand(-.12,.12),speed:rand(.9,1.9),alive:true,daze:0,wait:rand(.8,1.2),delay:(i-1)*.8,dive:rand(45,85),kind:i%5});}
     // send one hatchling towards each leftover piece, so it has to be cleared
-    const free=[...turtles];
+    const free=turtles.slice(1);
     for(const o of trash)if(o.alive&&free.length){
       free.sort((a,b)=>Math.abs(a.x-o.x)-Math.abs(b.x-o.x));
       const t=free.shift();
@@ -189,7 +220,7 @@ function update(dt){
     }
   }
 
-  if(phase==='hatch'){
+  if(phase==='hatch'||phase==='clean'){
     for(const t of turtles){
       if(!t.alive)continue;
       if(t.delay>0){t.delay-=dt;continue;} // still in the egg
@@ -203,7 +234,7 @@ function update(dt){
         for(let i=0;i<10;i++)particles.push({x:t.x,y:t.y,vx:rand(-1.8,1.8),vy:rand(-3,-1),g:.18,r:rand(1.5,3.5),life:28,color:'#fff'});
       }
     }
-    if(turtles.every(t=>!t.alive)&&!particles.length){phase='out';phaseTime=0;}
+    if(phase==='hatch'&&turtles.every(t=>!t.alive)&&!particles.length){phase='out';phaseTime=0;}
   }
 
   for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=p.g||0;p.life-=dt*60;}
